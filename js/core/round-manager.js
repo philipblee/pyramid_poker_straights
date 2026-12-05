@@ -259,6 +259,9 @@ PyramidPoker.prototype.dealCardsToAllPlayers = async function() {
                 // Owner: Sync hands immediately, then signal ready
                 await window.multiDeviceIntegration.storeAllHandsToFirebase();
                 console.log('✅ Owner synced all hands to Firebase');
+                // Publish this deal's id next to tableState before signalling hands_dealt
+                await firebase.database().ref(`tables/${window.multiDeviceIntegration.tableId}/dealId`)
+                    .set(window.multiDeviceIntegration.lastDealId ?? null);
                 await setTableState(TABLE_STATES.HANDS_DEALT);
             }
             // Non-owner: Do nothing - will wait for HANDS_DEALT state

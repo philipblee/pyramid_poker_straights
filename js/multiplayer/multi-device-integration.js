@@ -591,14 +591,19 @@ class MultiDeviceIntegration {
             };
         });
 
+        // Unique id for this deal; owner also publishes it to RTDB so non-owners can reject stale docs
+        const dealId = `${window.game.tournamentNumber}-${window.game.currentRound}-${Date.now()}`;
+
         // ✅ Correct - actual object
         await this.tableManager.tablesRef.doc(this.currentTableId.toString()).set({
             'currentGame': {
                 'dealtHands': handsData,
                 'round': window.game.currentRound,
-                'status': 'cardsDealt'
+                'status': 'cardsDealt',
+                'dealId': dealId
             }
         }, { merge: true }); // merge: true will update existing or create new
+        this.lastDealId = dealId;
 
         console.log(`✅ Synced ${Object.keys(handsData).length} hands to Firebase`);
     }
@@ -608,23 +613,49 @@ class MultiDeviceIntegration {
 
         console.log('☁️ Retrieving all dealt hands from Firebase...');
 
-        // Up to 3 server reads, 1 s apart, until this device's own dealt hand is there
+        // Owner publishes the current dealId to RTDB before hands_dealt; the Firestore doc must match it
+        // (the owner uses its own lastDealId, since it may call this before publishing)
+        let expectedDealId = null;
+        if (window.isOwner) {
+            expectedDealId = this.lastDealId ?? null;
+        } else {
+            try {
+                const dealIdSnapshot = await firebase.database().ref(`tables/${this.tableId}/dealId`).once('value');
+                expectedDealId = dealIdSnapshot.val();
+            } catch (error) {
+                console.error('❌ Error reading expected dealId from RTDB:', error);
+            }
+        }
+        if (!expectedDealId) {
+            remoteDebugLogger('dealIdMissing', { round: window.game.currentRound }, true);
+        }
+
+        // Server reads 1 s apart until this deal's doc (with this device's own hand) is there:
+        // up to 10 with a dealId; without one (old owner code) up to 3, rejecting any doc behind the local round
         const myPlayerName = window.uniquePlayerName;
+        const maxFetchAttempts = expectedDealId ? 10 : 3;
         let tableDoc = null;
-        for (let attempt = 1; attempt <= 3; attempt++) {
+        for (let attempt = 1; attempt <= maxFetchAttempts; attempt++) {
+            let fetchedDealId = null;
             try {
                 // ✅ Correct - string "6"
                 const fetchedTableDoc = await this.tableManager.tablesRef.doc(this.currentTableId.toString()).get({ source: 'server' });
-                if (fetchedTableDoc.data()?.currentGame?.dealtHands?.[myPlayerName]) {
+                const fetchedGame = fetchedTableDoc.data()?.currentGame;
+                fetchedDealId = fetchedGame?.dealId ?? null;
+                const hasMyHand = !!fetchedGame?.dealtHands?.[myPlayerName];
+                const isCurrentDeal = expectedDealId
+                    ? fetchedDealId === expectedDealId
+                    : !(!window.isOwner && typeof fetchedGame?.round === 'number' && fetchedGame.round < window.game.currentRound);
+                if (hasMyHand && isCurrentDeal) {
                     tableDoc = fetchedTableDoc;
                     break;
                 }
-                console.error(`❌ No dealt hand for ${myPlayerName} in Firebase (attempt ${attempt})`);
+                console.error(`❌ No current dealt hand for ${myPlayerName} in Firebase (attempt ${attempt}, expected ${expectedDealId}, got ${fetchedDealId})`);
             } catch (error) {
                 console.error(`❌ Error retrieving hands from Firebase (attempt ${attempt}):`, error);
             }
-            if (attempt < 3) {
-                remoteDebugLogger('handsFetchRetry', { attempt }, true);
+            if (attempt < maxFetchAttempts) {
+                remoteDebugLogger('handsFetchRetry', { attempt, expectedDealId, fetchedDealId }, true);
                 await new Promise(resolve => setTimeout(resolve, 1000));
             }
         }
@@ -641,12 +672,15 @@ class MultiDeviceIntegration {
                 statusDiv.innerHTML = "Couldn't load your hand for this round — please leave and resume the table.";
             }
         } else {
-            // Non-owners: the owner's round (stored with the dealt hands) is authoritative
+            // Non-owners: the owner's round (stored with the dealt hands) can only move the local round forward
             const tableRound = tableDoc.data()?.currentGame?.round;
-            if (!window.isOwner && typeof tableRound === 'number' && tableRound !== window.game.currentRound) {
+            if (!window.isOwner && typeof tableRound === 'number' && tableRound > window.game.currentRound) {
                 console.log(`🧪 roundResync at hands_dealt: local=${window.game.currentRound} table=${tableRound}`);
                 remoteDebugLogger('roundResync', { source: 'handsDealt', localRound: window.game.currentRound, ownerRound: tableRound }, true);
                 window.game.currentRound = tableRound;
+            } else if (!window.isOwner && typeof tableRound === 'number' && tableRound < window.game.currentRound) {
+                console.log(`🧪 roundBehindLocal at hands_dealt: local=${window.game.currentRound} table=${tableRound}`);
+                remoteDebugLogger('roundBehindLocal', { localRound: window.game.currentRound, ownerRound: tableRound, dealId: expectedDealId }, true);
             }
 
             try {
