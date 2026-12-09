@@ -2,6 +2,25 @@
 
 let currentDecision = 'play'
 
+// This device's own declaration: once per round (key = tournament-round), whatever redraws the buttons
+let localDeclaration = { roundKey: null, decision: null };
+
+// This device's toggle choice before declaring: kept for the whole round, so a redraw (e.g. at decide_playing)
+// cannot quietly reset SURRENDER back to PLAY
+let pendingDecision = { roundKey: null, decision: null };
+
+function currentDeclarationRoundKey() {
+    return `${window.game?.tournamentNumber}-${window.game?.currentRound}`;
+}
+
+/**
+ * Has this device's player already declared in the current round?
+ * @returns {boolean}
+ */
+function isDecisionDeclaredThisRound() {
+    return localDeclaration.roundKey === currentDeclarationRoundKey();
+}
+
 function initializeSurrenderDecision() {
     const toggleWrap = document.getElementById('decisionToggleWrap');
     const toggleBtn = document.getElementById('decisionToggle');
@@ -24,6 +43,8 @@ function initializeSurrenderDecision() {
 
     toggleBtn?.addEventListener('click', () => {
         currentDecision = (toggleBtn.dataset.decision || currentDecision) === 'play' ? 'surrender' : 'play';
+        pendingDecision = { roundKey: currentDeclarationRoundKey(), decision: currentDecision };
+        remoteDebugLogger('decisionToggled', { decision: currentDecision, roundKey: pendingDecision.roundKey });
         syncDecisionToggle();
     });
 
@@ -41,7 +62,13 @@ function initializeSurrenderDecision() {
 function showDecisionButtons() {
     console.log('🎯 showDecisionButtons CALLED');
 
-    currentDecision = 'play'; // Reset for new round
+    // Already declared this round (buttons redrawn, e.g. by a hand reload): show the decision, keep it locked.
+    // Not declared yet: keep this round's toggle choice; only a new round starts again at PLAY.
+    const hasDeclaredThisRound = isDecisionDeclaredThisRound();
+    const hasPendingThisRound = pendingDecision.roundKey === currentDeclarationRoundKey();
+    currentDecision = hasDeclaredThisRound ? localDeclaration.decision
+        : hasPendingThisRound ? pendingDecision.decision
+        : 'play'; // Reset for new round
 
     const rankBtn = document.getElementById('sortByRank');
     const suitBtn = document.getElementById('sortBySuit');
@@ -82,20 +109,23 @@ function showDecisionButtons() {
         reorderSuitBtn.style.display = 'inline-block';
         reorderSuitBtn.disabled = false;
     }
+    const isSurrenderShown = currentDecision === 'surrender';
     if (toggleWrap) {
         toggleWrap.style.display = 'inline-flex';
-        toggleWrap.classList.remove('is-surrender');
+        toggleWrap.classList.toggle('is-surrender', isSurrenderShown);
     }
     if (toggleBtn) {
-        toggleBtn.dataset.decision = 'play';
-        toggleBtn.classList.remove('is-surrender');
-        toggleBtn.disabled = false;
-        toggleBtn.setAttribute('aria-pressed', 'false');
-        toggleBtn.title = 'Currently set to Play. Click to switch to Surrender.';
+        toggleBtn.dataset.decision = currentDecision;
+        toggleBtn.classList.toggle('is-surrender', isSurrenderShown);
+        toggleBtn.disabled = hasDeclaredThisRound;
+        toggleBtn.setAttribute('aria-pressed', isSurrenderShown ? 'true' : 'false');
+        toggleBtn.title = isSurrenderShown
+            ? 'Currently set to Surrender. Click to switch to Play.'
+            : 'Currently set to Play. Click to switch to Surrender.';
     }
     if (submitBtn) {
         submitBtn.style.display = 'inline-block';
-        submitBtn.disabled = false;
+        submitBtn.disabled = hasDeclaredThisRound;
     }
 
     // Hide Auto and Submit Hand
@@ -130,7 +160,13 @@ function updateRecommendationButton() {
         window.game?.tableState === TABLE_STATES.DECIDE_PLAYING &&
         Boolean(humanPlayer) &&
         !window.game.surrenderDecisions?.has(humanPlayer.name);
-    recommendationBtn.style.display = isRecommendationAvailable ? 'inline-block' : 'none';
+
+    // While the decision buttons are up on a table that offers the AI button, keep its space reserved and only
+    // change its visibility, so it appearing or disappearing never shifts PLAY/SURRENDER/DECLARE under the pointer
+    const isRecommendationOfferedAtTable = isAiRecommendationEnabled() && gameConfig.config.gameVariant === 'kitty';
+    const areDecisionButtonsShown = document.getElementById('submitDecision')?.style.display === 'inline-block';
+    recommendationBtn.style.display = (isRecommendationOfferedAtTable && areDecisionButtonsShown) ? 'inline-block' : 'none';
+    recommendationBtn.style.visibility = isRecommendationAvailable ? 'visible' : 'hidden';
     console.log(`🎯 AI recommendation button ${isRecommendationAvailable ? 'shown' : 'hidden'} (aiRecommendation=${gameConfig.config.aiRecommendation}, tableState=${window.game?.tableState}, player=${humanPlayer?.name})`);
 }
 
@@ -180,6 +216,17 @@ function declareDecision(decision) {
         : window.game.playerManager.getCurrentPlayer().name;
 
     const currentPlayer = window.game.playerManager.players.find(p => p.name === playerName);
+
+    // Once per round: a repeat (button re-enabled, double click) must not rewrite the decision or re-run all-decided
+    if (isDecisionDeclaredThisRound()) {
+        console.log(`🧪 declare ignored: ${playerName} already declared ${localDeclaration.decision} for ${localDeclaration.roundKey}`);
+        remoteDebugLogger('declareRepeatIgnored', { playerName, roundKey: localDeclaration.roundKey,
+            firstDecision: localDeclaration.decision, repeatDecision: decision }, true);
+        invariantChecker('declareOncePerRound', `one declare in ${localDeclaration.roundKey}`,
+            `repeat declare (${localDeclaration.decision} then ${decision})`, { playerName });
+        return;
+    }
+    localDeclaration = { roundKey: currentDeclarationRoundKey(), decision };
 
     // Store the decision locally
     window.game.surrenderDecisions.set(currentPlayer.name, decision);
@@ -244,7 +291,7 @@ function declareDecision(decision) {
     document.getElementById('decisionToggle').disabled = true;
     document.getElementById('submitDecision').disabled = true;
     const recommendationBtn = document.getElementById('showRecommendation');
-    if (recommendationBtn) recommendationBtn.style.display = 'none';
+    if (recommendationBtn) recommendationBtn.style.visibility = 'hidden';   // keep its space: no layout shift
 
     // Process AI decisions
     processAIDecisions();
