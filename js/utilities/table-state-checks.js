@@ -4,7 +4,9 @@
 //                    (catches repeated or out-of-order writes, e.g. round_complete -> countdown -> round_complete).
 // Receive side (every device, including the owner):
 //   - stateStamp must describe the state just received (a mismatch means a write without a stamp, e.g. old cached code)
-//   - stateStamp.seq goes up by 1 per write; a bigger jump means states were merged or repeated (logged as info)
+//   - stateStamp.seq goes up by 1 per write; a bigger jump means states were merged or repeated (logged as info).
+//     Not checked on the owner: the owner sees its own writes before the server confirms them, so its seq is unreliable
+//     there (the owner write-order check covers the owner). A lower seq means the table node was reset (logged as info).
 //   - with no jump, the received state must be an allowed next step from this device's previous state
 //   - at in-round states, this device's round must equal the owner's round; at hands_dealt, also the tournament
 
@@ -21,7 +23,8 @@ const STATE_ORDER_ALLOWED_NEXT = {
     scoring: ['round_complete'],
     round_complete: ['countdown', 'tournament_complete'],
     tournament_complete: ['new_tournament'],
-    session_resume: ['new_tournament']
+    session_resume: ['new_tournament'],
+    session_ended: ['new_tournament']                  // a new session started at the same table
 };
 const STATE_ORDER_ALWAYS_ALLOWED = [null, 'lobby', 'session_resume', 'session_ended'];
 const ROUND_CHECKED_STATES = ['countdown', 'hands_dealt', 'dealing', 'decide_playing', 'playing',
@@ -107,7 +110,11 @@ function checkReceivedState(receivedState, localBeforeHandling, stateStamp) {
         const seqGap = (typeof previousSeq === 'number' && typeof stateStamp.seq === 'number')
             ? stateStamp.seq - previousSeq : null;
 
-        if (seqGap !== null && seqGap < 1) {
+        if (window.isOwner) {
+            // seq and receive order are not reliable on the owner (see top of file)
+        } else if (seqGap !== null && seqGap < 0) {
+            remoteDebugLogger('stateSeqReset', { previousState, receivedState, previousSeq, seq: stateStamp.seq }, true);
+        } else if (seqGap === 0) {
             invariantChecker('stampSeqIncreases', `> ${previousSeq}`, stateStamp.seq, { state: receivedState });
         } else if (seqGap !== null && seqGap > 1) {
             // Not a violation by itself: fast writes merge, and a repeated identical state never fires the listener

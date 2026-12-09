@@ -426,10 +426,12 @@ function transitionToScoringPhase() {
  * seq is a server-side counter, so it keeps counting up across owner changes.
  * @param {string|number} tableId - Table id
  * @param {string} newState - New table state
+ * @param {Object} extraTableFields - Other fields of tables/{id} to write in the same atomic update
  */
-async function writeTableStateWithStamp(tableId, newState) {
+async function writeTableStateWithStamp(tableId, newState, extraTableFields = {}) {
     if (typeof checkOwnerStateWrite === 'function') checkOwnerStateWrite(newState);
     const stampedUpdate = {
+        ...extraTableFields,
         tableState: newState,
         'stateStamp/state': newState,
         'stateStamp/round': window.game?.currentRound ?? null,

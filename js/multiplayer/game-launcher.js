@@ -44,8 +44,7 @@ function startMultiHumanCloudGame() {
     });
 
     // Write to tableState to match your listener
-    firebase.database().ref(`tables/${currentTable.id}`).update({
-        tableState: TABLE_STATES.NEW_TOURNAMENT,  // Changed from DEALING
+    writeTableStateWithStamp(currentTable.id, TABLE_STATES.NEW_TOURNAMENT, {
         gameStarted: Date.now(),
         currentRound: 1
     }).then(() => {
