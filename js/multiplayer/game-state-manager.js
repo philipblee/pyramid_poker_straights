@@ -271,11 +271,10 @@ async function handleTableStateChange(tableState) {
                 if (isScoringPopupOpen()) {
                     closeScoringPopup();
                 } else {
-                    // No popup this round (results never arrived or failed): still advance, so this device never stays a round behind
+                    // No popup this round (results never arrived, failed, or a duplicate round_complete): log it, but do not advance.
+                    // A device that really is behind is moved forward at the next hands_dealt (roundResync).
                     console.log(`🧪 round_complete without popup at round=${window.game?.currentRound}`);
                     remoteDebugLogger('roundCompleteWithoutPopup', { round: window.game?.currentRound }, true);
-                    clearAllHandAreas();
-                    window.game.startNewRound();
                 }
                 const waitingEl = document.getElementById('waiting-for-table-owner');
                 if (waitingEl) waitingEl.remove();
