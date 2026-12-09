@@ -1474,15 +1474,11 @@ function updateGameChipDisplays() {
         });
     });
 
-    // Pot listener
+    // Pot listener (value kept in game.currentPot; no on-screen pot: during the decision phase it revealed surrenders)
     const tableId = window.game?.currentTableId;
     if (tableId) {
         firebase.database().ref(`tables/${tableId}/pot`).on('value', (snapshot) => {
-            const pot = snapshot.val() || 0;
-            window.game.currentPot = pot;  // ADD THIS
-            document.querySelectorAll('.pot-display').forEach(span => {
-                span.innerHTML = `🏆 Pot: ${pot.toLocaleString()} chips`;
-            });
+            window.game.currentPot = snapshot.val() || 0;
         });
     }
 }
