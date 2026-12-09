@@ -420,6 +420,26 @@ function transitionToScoringPhase() {
     }
 }
 
+/**
+ * Owner's single write path for tableState: writes the state and a stateStamp in one atomic update,
+ * so every device can check its round, tournament and state order against the owner's.
+ * seq is a server-side counter, so it keeps counting up across owner changes.
+ * @param {string|number} tableId - Table id
+ * @param {string} newState - New table state
+ */
+async function writeTableStateWithStamp(tableId, newState) {
+    const stampedUpdate = {
+        tableState: newState,
+        'stateStamp/state': newState,
+        'stateStamp/round': window.game?.currentRound ?? null,
+        'stateStamp/tournament': window.game?.tournamentNumber ?? null,
+        'stateStamp/owner': window.uniquePlayerName ?? null,
+        'stateStamp/writtenAt': firebase.database.ServerValue.TIMESTAMP,
+        'stateStamp/seq': firebase.database.ServerValue.increment(1)
+    };
+    await firebase.database().ref(`tables/${tableId}`).update(stampedUpdate);
+}
+
 // v2 of setTableState which adds a delay
 async function setTableState(newState, delayMs = 1000) {
     if (!window.multiDeviceIntegration || !window.isOwner) {
@@ -435,7 +455,7 @@ async function setTableState(newState, delayMs = 1000) {
     await new Promise(resolve => setTimeout(resolve, delayMs));
 
     try {
-        await firebase.database().ref(`tables/${tableId}/tableState`).set(newState);
+        await writeTableStateWithStamp(tableId, newState);
         console.log('✅ State set successfully after delay');
         console.log(`🧪 WROTE tableState=${newState} @${Date.now()}`);
         remoteDebugLogger('wroteTableState', { newState });

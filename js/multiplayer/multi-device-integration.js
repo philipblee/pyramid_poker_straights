@@ -203,7 +203,8 @@ class MultiDeviceIntegration {
         try {
             // Update table state in Realtime Database
 //            console.log('About to write to Firebase, tableId:', this.currentTableId);
-            await firebase.database().ref(`tables/${this.currentTableId}/tableState`).set('all_submitted');
+            await writeTableStateWithStamp(this.currentTableId, 'all_submitted');
+            remoteDebugLogger('wroteTableState', { newState: 'all_submitted' });
 //            console.log('Firebase write completed successfully');
 
             // Show "All players submitted" message
