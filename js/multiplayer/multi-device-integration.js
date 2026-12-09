@@ -41,6 +41,11 @@ class MultiDeviceIntegration {
             remoteDebugLogger('recvTableState', { tableState, round: window.game?.currentRound }, tableState === 'scoring' || tableState === 'round_complete');
 //            console.log('🔥 Table state updated:', tableState);
 
+            // Invariant checks: capture this device's round and tournament before the state is handled
+            if (typeof tableStateChecks === 'function') {
+                tableStateChecks(tableState, { round: window.game?.currentRound, tournament: window.game?.tournamentNumber }, tableId);
+            }
+
             // Store the current state value
             this.tableState = tableState;  // Add this line
 

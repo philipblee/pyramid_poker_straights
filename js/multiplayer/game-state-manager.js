@@ -428,6 +428,7 @@ function transitionToScoringPhase() {
  * @param {string} newState - New table state
  */
 async function writeTableStateWithStamp(tableId, newState) {
+    if (typeof checkOwnerStateWrite === 'function') checkOwnerStateWrite(newState);
     const stampedUpdate = {
         tableState: newState,
         'stateStamp/state': newState,
