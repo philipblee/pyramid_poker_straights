@@ -141,9 +141,9 @@ PyramidPoker.prototype.startNewRound = async function() {
 
             if (isSingleHuman) {
                 this.showTournamentSummary();  // Direct call for all single-player
-            } else if (window.isOwner) {
-                setTableState(TABLE_STATES.TOURNAMENT_COMPLETE);  // Multi-player uses state machine
             }
+            // Multi-player: nothing to do here. The owner's ROUND_COMPLETE handler (game-state-manager.js)
+            // is the one writer of TOURNAMENT_COMPLETE; writing it here too made every tournament end twice.
             return;
         }
 
