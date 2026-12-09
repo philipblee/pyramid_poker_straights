@@ -1221,6 +1221,13 @@ async function forceAdvanceRound() {
     console.log('  - current round:', window.game?.currentRound);
     console.log('═══════════════════════════════════════');
 
+    if (window.gameConfig?.config?.gameDeviceMode === 'multi-device' && window.isOwner && isRoundCompleteRequested()) {
+        // This round was already completed (Continue or X): forcing again would start a second new round
+        console.log('👑 FORCE ADVANCE ignored: round_complete already requested for this round');
+        remoteDebugLogger('roundCompleteRepeatIgnored', { requestSource: 'forceAdvance', round: window.game?.currentRound }, true);
+        return;
+    }
+
     if (window.gameConfig?.config?.gameDeviceMode === 'multi-device' && window.isOwner) {
         const tableId = window.multiDeviceIntegration.tableId;
 
@@ -1231,7 +1238,7 @@ async function forceAdvanceRound() {
         console.log('✅ Firestore delete complete');
 
         console.log('📡 Setting tableState to round_complete...');
-        await setTableState('round_complete');
+        await requestRoundComplete('forceAdvance');
         console.log('✅ tableState set complete');
     }
 

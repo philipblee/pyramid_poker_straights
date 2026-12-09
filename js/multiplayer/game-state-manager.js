@@ -443,6 +443,41 @@ async function writeTableStateWithStamp(tableId, newState, extraTableFields = {}
     await firebase.database().ref(`tables/${tableId}`).update(stampedUpdate);
 }
 
+// Owner: the one round_complete request allowed for the current round (key = tournament-round)
+let roundCompleteRequest = { roundKey: null, writePromise: null };
+
+/**
+ * Owner: complete the current round exactly once, however many times or from however many paths it is requested
+ * (Continue, the popup's X, Force Next Round). A repeat request for the same round writes nothing: it waits for
+ * the first request's write instead, so the caller's next steps still run after the state is written.
+ * The round key is taken at request time, before any await, so a double click cannot see the next round.
+ * @param {string} requestSource - Which button or path asked, for the debug log
+ * @returns {Promise<boolean>} true if this call wrote round_complete, false if it joined an earlier request
+ */
+async function requestRoundComplete(requestSource) {
+    const roundKey = `${window.game?.tournamentNumber}-${window.game?.currentRound}`;
+
+    if (roundCompleteRequest.roundKey === roundKey) {
+        console.log(`🧪 round_complete already requested for ${roundKey}; ignoring repeat from ${requestSource}`);
+        remoteDebugLogger('roundCompleteRepeatIgnored', { requestSource, roundKey }, true);
+        await roundCompleteRequest.writePromise;
+        return false;
+    }
+
+    remoteDebugLogger('roundCompleteRequested', { requestSource, roundKey }, true);
+    roundCompleteRequest = { roundKey, writePromise: setTableState(TABLE_STATES.ROUND_COMPLETE) };
+    await roundCompleteRequest.writePromise;
+    return true;
+}
+
+/**
+ * Owner: has round_complete already been requested for the current round?
+ * @returns {boolean}
+ */
+function isRoundCompleteRequested() {
+    return roundCompleteRequest.roundKey === `${window.game?.tournamentNumber}-${window.game?.currentRound}`;
+}
+
 // v2 of setTableState which adds a delay
 async function setTableState(newState, delayMs = 1000) {
     if (!window.multiDeviceIntegration || !window.isOwner) {

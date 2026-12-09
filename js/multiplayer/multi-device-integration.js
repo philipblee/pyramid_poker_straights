@@ -431,9 +431,11 @@ class MultiDeviceIntegration {
 
                 const originalOnClick = button.onclick;
 
+                const requestSource = button === closeButton ? 'closeX' : 'continue';
+
                 button.onclick = async () => {
-                    // Update Firebase state first
-                    await setTableState('round_complete');
+                    // Update Firebase state first (once per round, however many clicks)
+                    await requestRoundComplete(requestSource);
 
                     // Then proceed with original logic
                     if (originalOnClick) {
