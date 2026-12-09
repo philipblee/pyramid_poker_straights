@@ -47,6 +47,9 @@ class GameConfig {
             // remote debug logging (RTDB debugLogs/):
             remoteDebugLogging: 'yes',      // 'yes' or 'no' - send debug events to Firebase
 
+            // invariant checks (log + red badge when key values disagree; detect only):
+            invariantChecks: 'yes',         // 'yes' or 'no' - turn off once everything checks out
+
             // AI play/surrender recommendation button (kitty decision phase):
             aiRecommendation: null,         // 'yes', 'no', or null = 'yes' for single-human, 'no' for multiple-humans
         };
