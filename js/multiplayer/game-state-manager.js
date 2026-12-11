@@ -345,7 +345,34 @@ async function transitionToCountdownPhase() {
         hideCountdownModal();
     }
 
+    await waitForHandsDealt();
     setTableState(TABLE_STATES.DEALING);
+}
+
+/**
+ * Owner: wait until this round's hands are dealt (hands_dealt written) before moving on to DEALING.
+ * Detect-only: logs how long it waited, flags a long wait, but never skips the wait.
+ */
+async function waitForHandsDealt() {
+    const expectedRoundKey = `${window.game?.tournamentNumber}-${window.game?.currentRound}`;
+    const waitStartMs = Date.now();
+    let longWaitFlagged = false;
+
+    while (window.game?.handsDealtRoundKey !== expectedRoundKey) {
+        if (!longWaitFlagged && Date.now() - waitStartMs > 15000) {
+            longWaitFlagged = true;
+            if (typeof invariantChecker === 'function') {
+                invariantChecker('handsDealtBeforeDealing', expectedRoundKey, window.game?.handsDealtRoundKey ?? null,
+                    { waitedMs: Date.now() - waitStartMs });
+            }
+        }
+        await new Promise(resolve => setTimeout(resolve, 100));
+    }
+
+    const waitedMs = Date.now() - waitStartMs;
+    if (waitedMs > 0) {
+        remoteDebugLogger('dealingWaitedForHands', { roundKey: expectedRoundKey, waitedMs }, waitedMs > 1000);
+    }
 }
 
 async function displayCountdownOnly() {
