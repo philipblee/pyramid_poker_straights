@@ -263,6 +263,8 @@ PyramidPoker.prototype.dealCardsToAllPlayers = async function() {
                 await firebase.database().ref(`tables/${window.multiDeviceIntegration.tableId}/dealId`)
                     .set(window.multiDeviceIntegration.lastDealId ?? null);
                 await setTableState(TABLE_STATES.HANDS_DEALT);
+                // Lets the countdown wait for this deal before writing DEALING
+                this.handsDealtRoundKey = `${this.tournamentNumber}-${this.currentRound}`;
             }
             // Non-owner: Do nothing - will wait for HANDS_DEALT state
         }
@@ -328,6 +330,11 @@ PyramidPoker.prototype.initializeTournament = function() {
         if (this.multiDeviceMode && window.isOwner && this.currentTableId) {
             firebase.database().ref(`tables/${this.currentTableId}/surrenderDecisions`).remove();
             firebase.database().ref(`tables/${this.currentTableId}/roundResults`).remove();
+
+            // Remove the previous tournament's decision listener, as startNewRound() does between rounds
+            if (typeof window.cleanupDecisionListener === 'function') {
+                window.cleanupDecisionListener();
+            }
         }
 
         this.currentRound = 1;
