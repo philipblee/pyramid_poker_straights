@@ -1,7 +1,7 @@
 // js/utils/version.js
 // Version loading and display functionality
 
-const EXPECTED_VERSION = 'v8.3';
+const EXPECTED_VERSION = 'v8.4';
 
 function showUpdateBanner() {
     const banner = document.createElement('div');
