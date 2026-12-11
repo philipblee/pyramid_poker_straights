@@ -99,5 +99,5 @@ async function resumeSession(sessionId, highestTournamentNumber) {
 
     document.getElementById('resumeSessionModal')?.remove();
 
-    setTableState(TABLE_STATES.SESSION_RESUME);
+    setTableState(TABLE_STATES.SESSION_RESUME, 1000, { sessionResumeTournamentNumber: highestTournamentNumber });
 }

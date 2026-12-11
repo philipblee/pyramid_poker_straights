@@ -294,6 +294,20 @@ async function handleTableStateChange(tableState) {
             break;
 
         case TABLE_STATES.SESSION_RESUME:
+            if (!window.isOwner) {
+                // Take the owner's tournament number so every device counts tournaments the same way
+                const resumeTournamentSnapshot = await firebase.database()
+                    .ref(`tables/${window.multiDeviceIntegration.tableId}/sessionResumeTournamentNumber`).once('value');
+                const sessionResumeTournamentNumber = resumeTournamentSnapshot.val();
+                if (typeof sessionResumeTournamentNumber === 'number') {
+                    remoteDebugLogger('sessionResumeTournamentSet',
+                        { previous: window.game?.tournamentNumber ?? null, sessionResumeTournamentNumber }, true);
+                    window.game.tournamentNumber = sessionResumeTournamentNumber;
+                } else if (typeof invariantChecker === 'function') {
+                    invariantChecker('sessionResumeTournamentNumber', 'a number', sessionResumeTournamentNumber,
+                        { tournament: window.game?.tournamentNumber ?? null });
+                }
+            }
             game.showTournamentSummary(true);
             break;
 
@@ -479,7 +493,7 @@ function isRoundCompleteRequested() {
 }
 
 // v2 of setTableState which adds a delay
-async function setTableState(newState, delayMs = 1000) {
+async function setTableState(newState, delayMs = 1000, extraTableFields = {}) {
     if (!window.multiDeviceIntegration || !window.isOwner) {
         console.log('❌ Only owner can change table state');
         return;
@@ -493,7 +507,7 @@ async function setTableState(newState, delayMs = 1000) {
     await new Promise(resolve => setTimeout(resolve, delayMs));
 
     try {
-        await writeTableStateWithStamp(tableId, newState);
+        await writeTableStateWithStamp(tableId, newState, extraTableFields);
         console.log('✅ State set successfully after delay');
         console.log(`🧪 WROTE tableState=${newState} @${Date.now()}`);
         remoteDebugLogger('wroteTableState', { newState });
