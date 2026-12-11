@@ -145,6 +145,10 @@ async function handleTableStateChange(tableState) {
             console.log('✅ Cards dealt and synced - ready for retrieval');
             if (!window.isOwner) {
                 await game.handleNonOwnerCardRetrieval();
+            } else {
+                // Owner shows its 13 cards now too, at the same moment as non-owners
+                game.loadCurrentPlayerHand();
+                updateDisplay(game);
             }
             // Owner continues to countdown automatically
             break;
