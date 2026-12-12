@@ -358,7 +358,7 @@ class MultiDeviceIntegration {
 
             const playerName = window.uniquePlayerName;
 
-            const playerData = window.game.playerHands.get(window.game.players[0].name);
+            const playerData = window.game.playerHands.get(playerName);
             if (playerData) {
                 window.game.playerHands.set(playerName, {
                     back: [...playerData.back],

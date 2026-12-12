@@ -163,6 +163,11 @@ async function handleTableStateChange(tableState) {
 
             // Reload current player's hand to trigger 13-card slice
             if (window.game) {
+                // Non-owners: the current player must be this device's own player
+                if (!window.isOwner) {
+                    const localPlayerIndex = window.game.playerManager.getPlayerNames().indexOf(window.uniquePlayerName);
+                    if (localPlayerIndex >= 0) window.game.playerManager.currentPlayerIndex = localPlayerIndex;
+                }
                 window.game.loadCurrentPlayerHand();
 
                 // AI recommendation button is only available in DECIDE_PLAYING

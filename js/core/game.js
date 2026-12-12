@@ -984,8 +984,10 @@ class PyramidPoker {
             return;
         }
 
-        // For multiplayer: always use player 0's hand (local player)
-        const localPlayerName = this.players[0].name;
+        // Multiplayer: this device's own player; single-player: player 0
+        const localPlayerName = gameConfig.config.gameConnectMode === 'online'
+            ? window.uniquePlayerName
+            : this.players[0].name;
         const playerData = this.playerHands.get(localPlayerName);
 
         if (!playerData) return;
@@ -1546,17 +1548,15 @@ PyramidPoker.prototype.handleNonOwnerCardRetrieval = async function() {
     const myActualHand = this.playerHands.get(myPlayerName);
     console.log(`🧪 my hand after retrieve: ${myActualHand?.cards?.length} cards, back=${myActualHand?.back?.length}, first=${JSON.stringify(myActualHand?.cards?.[0])}`);
     remoteDebugLogger('myHandAfterRetrieve', { cardCount: myActualHand?.cards?.length, backLength: myActualHand?.back?.length, firstCard: myActualHand?.cards?.[0] });
-    const localPlayer0Name = this.playerManager.players[0].name;
-
-    console.log('🔄 Loading my cards into local Player 0 slot');
-    console.log('  - My name:', myPlayerName);
-    console.log('  - Local Player 0 name:', localPlayer0Name);
-
-    this.playerHands.set(localPlayer0Name, myActualHand);
+    // Show my own slot as the current player (my hand is no longer copied into player 0's slot)
+    const localPlayerIndex = this.playerManager.getPlayerNames().indexOf(myPlayerName);
+    if (localPlayerIndex >= 0) {
+        this.playerManager.currentPlayerIndex = localPlayerIndex;
+    }
 
     this.loadCurrentPlayerHand();
     updateDisplay(this);
-    console.log('✅ Non-owner loaded correct hand into UI (as Player 0)');
+    console.log(`✅ Non-owner loaded own hand into UI (player index ${localPlayerIndex})`);
 };
 
 // Restored - called from multi-device-integration.js
