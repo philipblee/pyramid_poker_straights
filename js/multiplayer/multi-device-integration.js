@@ -611,6 +611,18 @@ class MultiDeviceIntegration {
                 'dealId': dealId
             }
         }, { merge: true }); // merge: true will update existing or create new
+
+        // Backup copy in RTDB for non-owners whose Firestore read fails (player names contain '.', so stored as JSON)
+        try {
+            await firebase.database().ref(`tables/${this.tableId}/dealtHands`).set({
+                dealId,
+                round: window.game.currentRound,
+                handsJson: JSON.stringify(handsData)
+            });
+        } catch (error) {
+            console.error('❌ Error writing RTDB copy of dealt hands:', error);
+            remoteDebugLogger('handsRtdbCopyFailed', { dealId, message: String(error?.message ?? error).slice(0, 200) }, true);
+        }
         this.lastDealId = dealId;
 
         console.log(`✅ Synced ${Object.keys(handsData).length} hands to Firebase`);
@@ -642,7 +654,9 @@ class MultiDeviceIntegration {
         // up to 10 with a dealId; without one (old owner code) up to 3, rejecting any doc behind the local round
         const myPlayerName = window.uniquePlayerName;
         const maxFetchAttempts = expectedDealId ? 10 : 3;
-        let tableDoc = null;
+        const rtdbFallbackAfterAttempts = 3;
+        let fetchedCurrentGame = null;
+        let lastFetchErrorCode = null;
         for (let attempt = 1; attempt <= maxFetchAttempts; attempt++) {
             let fetchedDealId = null;
             let fetchErrorCode = null;
@@ -657,14 +671,23 @@ class MultiDeviceIntegration {
                     ? fetchedDealId === expectedDealId
                     : !(!window.isOwner && typeof fetchedGame?.round === 'number' && fetchedGame.round < window.game.currentRound);
                 if (hasMyHand && isCurrentDeal) {
-                    tableDoc = fetchedTableDoc;
+                    fetchedCurrentGame = fetchedGame;
                     break;
                 }
                 console.error(`❌ No current dealt hand for ${myPlayerName} in Firebase (attempt ${attempt}, expected ${expectedDealId}, got ${fetchedDealId})`);
             } catch (error) {
                 fetchErrorCode = error?.code ?? null;
                 fetchErrorMessage = String(error?.message ?? error).slice(0, 200);
+                lastFetchErrorCode = fetchErrorCode;
                 console.error(`❌ Error retrieving hands from Firebase (attempt ${attempt}):`, error);
+            }
+            // Fallback: after 3 failed Firestore reads, use the owner's RTDB copy of this deal
+            if (expectedDealId && attempt >= rtdbFallbackAfterAttempts) {
+                fetchedCurrentGame = await this.readDealtHandsFromRtdb(expectedDealId, myPlayerName);
+                remoteDebugLogger('handsFromRtdbFallback', {
+                    attempt, expectedDealId, found: !!fetchedCurrentGame, lastFetchErrorCode
+                }, true);
+                if (fetchedCurrentGame) break;
             }
             if (attempt < maxFetchAttempts) {
                 remoteDebugLogger('handsFetchRetry', {
@@ -678,7 +701,7 @@ class MultiDeviceIntegration {
             }
         }
 
-        if (!tableDoc) {
+        if (!fetchedCurrentGame) {
             console.error('❌ No dealt hands found in Firebase');
             remoteDebugLogger('handsFetchFailed', { round: window.game.currentRound }, true);
 
@@ -691,7 +714,7 @@ class MultiDeviceIntegration {
             }
         } else {
             // Non-owners: the owner's round (stored with the dealt hands) can only move the local round forward
-            const tableRound = tableDoc.data()?.currentGame?.round;
+            const tableRound = fetchedCurrentGame.round;
             if (!window.isOwner && typeof tableRound === 'number' && tableRound > window.game.currentRound) {
                 console.log(`🧪 roundResync at hands_dealt: local=${window.game.currentRound} table=${tableRound}`);
                 remoteDebugLogger('roundResync', { source: 'handsDealt', localRound: window.game.currentRound, ownerRound: tableRound }, true);
@@ -702,7 +725,7 @@ class MultiDeviceIntegration {
             }
 
             try {
-                const dealtHands = tableDoc.data().currentGame.dealtHands;
+                const dealtHands = fetchedCurrentGame.dealtHands;
 
                 // Clear current hands and repopulate from Firebase
                 window.game.playerHands.clear();
@@ -728,6 +751,21 @@ class MultiDeviceIntegration {
         console.log(`🔍 ${playerName} has ${hand.cards.length} cards from Firebase`);
     });
 
+    }
+
+    // Owner's RTDB copy of the dealt hands; null unless it is this deal and includes my hand
+    async readDealtHandsFromRtdb(expectedDealId, myPlayerName) {
+        try {
+            const dealtHandsSnapshot = await firebase.database().ref(`tables/${this.tableId}/dealtHands`).once('value');
+            const rtdbDealtHands = dealtHandsSnapshot.val();
+            if (!rtdbDealtHands || rtdbDealtHands.dealId !== expectedDealId) return null;
+            const dealtHands = JSON.parse(rtdbDealtHands.handsJson);
+            if (!dealtHands?.[myPlayerName]) return null;
+            return { dealtHands, round: rtdbDealtHands.round, dealId: rtdbDealtHands.dealId };
+        } catch (error) {
+            console.error('❌ Error reading dealt hands from RTDB:', error);
+            return null;
+        }
     }
 
     async RetrieveAllArrangementsFromFirebase() {
