@@ -143,6 +143,12 @@ function flushRemoteDebugLog(flushReason) {
             remoteDebugLogger('rtdbConnected', { connected: connectedSnapshot.val() === true });
         });
 
+        // Once per page load; iPadOS Safari reports a Mac user agent, so maxTouchPoints > 0 tells an iPad from a Mac
+        remoteDebugLogger('deviceInfo', {
+            userAgent: String(navigator.userAgent).slice(0, 300),
+            maxTouchPoints: navigator.maxTouchPoints ?? null
+        });
+
         // A tick far later than due means the page's code was paused (e.g. iOS dimming/suspending Safari)
         let lastIntervalTickMs = Date.now();
         setInterval(() => {
