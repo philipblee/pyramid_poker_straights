@@ -163,6 +163,15 @@ function flushRemoteDebugLog(flushReason) {
                 reason: String(rejectionEvent.reason?.stack || rejectionEvent.reason).slice(0, 400)
             }, true);
         });
+
+        // Firestore's own warnings/errors (e.g. "Could not reach Cloud Firestore backend", "transport errored")
+        firebase.onLog((firebaseLogEntry) => {
+            if (firebaseLogEntry.type !== '@firebase/firestore') return;
+            remoteDebugLogger('firestoreLog', {
+                level: firebaseLogEntry.level,
+                message: String(firebaseLogEntry.message).slice(0, 400)
+            }, true);
+        }, { level: 'warn' });
     } catch (startupError) {
         // Logging must never affect gameplay
     }
