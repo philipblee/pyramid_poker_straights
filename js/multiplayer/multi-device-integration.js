@@ -645,6 +645,8 @@ class MultiDeviceIntegration {
         let tableDoc = null;
         for (let attempt = 1; attempt <= maxFetchAttempts; attempt++) {
             let fetchedDealId = null;
+            let fetchErrorCode = null;
+            let fetchErrorMessage = null;
             try {
                 // ✅ Correct - string "6"
                 const fetchedTableDoc = await this.tableManager.tablesRef.doc(this.currentTableId.toString()).get({ source: 'server' });
@@ -660,10 +662,18 @@ class MultiDeviceIntegration {
                 }
                 console.error(`❌ No current dealt hand for ${myPlayerName} in Firebase (attempt ${attempt}, expected ${expectedDealId}, got ${fetchedDealId})`);
             } catch (error) {
+                fetchErrorCode = error?.code ?? null;
+                fetchErrorMessage = String(error?.message ?? error).slice(0, 200);
                 console.error(`❌ Error retrieving hands from Firebase (attempt ${attempt}):`, error);
             }
             if (attempt < maxFetchAttempts) {
-                remoteDebugLogger('handsFetchRetry', { attempt, expectedDealId, fetchedDealId }, true);
+                remoteDebugLogger('handsFetchRetry', {
+                    attempt, expectedDealId, fetchedDealId,
+                    fetchErrorCode, fetchErrorMessage,
+                    navigatorOnLine: navigator.onLine,
+                    visibilityState: document.visibilityState,
+                    secondsSincePageLoad: Math.round(performance.now() / 1000)
+                }, true);
                 await new Promise(resolve => setTimeout(resolve, 1000));
             }
         }
