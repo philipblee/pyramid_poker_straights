@@ -143,13 +143,25 @@ function flushRemoteDebugLog(flushReason) {
             remoteDebugLogger('rtdbConnected', { connected: connectedSnapshot.val() === true });
         });
 
-        setInterval(() => flushRemoteDebugLog('interval'), REMOTE_DEBUG_FLUSH_INTERVAL_MS);
+        // A tick far later than due means the page's code was paused (e.g. iOS dimming/suspending Safari)
+        let lastIntervalTickMs = Date.now();
+        setInterval(() => {
+            const tickNowMs = Date.now();
+            const tickGapMs = tickNowMs - lastIntervalTickMs;
+            lastIntervalTickMs = tickNowMs;
+            if (tickGapMs > 15000) {
+                remoteDebugLogger('jsPaused', { gapSeconds: Math.round(tickGapMs / 1000), visibilityState: document.visibilityState });
+            }
+            flushRemoteDebugLog('interval');
+        }, REMOTE_DEBUG_FLUSH_INTERVAL_MS);
 
         document.addEventListener('visibilitychange', () => {
             remoteDebugLogger('visibility', { visibilityState: document.visibilityState },
                 document.visibilityState === 'hidden');
         });
         window.addEventListener('pagehide', () => remoteDebugLogger('pagehide', {}, true));
+        window.addEventListener('online', () => remoteDebugLogger('browserOnline', {}, true));
+        window.addEventListener('offline', () => remoteDebugLogger('browserOffline', {}));
 
         window.addEventListener('error', (errorEvent) => {
             remoteDebugLogger('windowError', {
