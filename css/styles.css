@@ -94,6 +94,12 @@ body {
     flex-wrap: wrap;
 }
 
+/* Same height as the play/surrender toggle (56px switch + 16px padding + 2px border), so the row doesn't jump between decide and playing */
+.game-controls > .btn,
+.game-controls > select {
+    min-height: 74px;
+}
+
 .btn {
     padding: 12px 24px;
     font-size: 16px;

@@ -98,6 +98,7 @@ PyramidPoker.prototype.showTournamentSummary = async function(skipRoundByRound =
                             });
                         });
                         window.sessionTotals = { ...playerTotals };
+                        window.sessionTournamentCount = tournamentNumbers.length;
                         sessionPlayers = allSessionPlayers;
                         sessionTournaments = tournaments;
                         sessionTournamentNumbers = tournamentNumbers;

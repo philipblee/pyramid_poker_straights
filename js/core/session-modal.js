@@ -32,6 +32,7 @@ async function showSessionModal(sessionId) {
     });
 
     window.sessionTotals = { ...playerTotals };
+    window.sessionTournamentCount = tournamentNumbers.length;
 
     // Build modal
     const modal = document.createElement('div');

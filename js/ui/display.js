@@ -245,7 +245,7 @@ function updatePlayerList(game) {
         const sessionSection = document.createElement('div');
         sessionSection.className = 'session-totals';
         sessionSection.innerHTML = `
-            <h4 style="color: #ffd700; margin: 0 0 10px 0; font-size: 14px;">📊 Session Totals</h4>
+            <h4 style="color: #ffd700; margin: 0 0 10px 0; font-size: 14px;">📊 Session Totals${window.sessionTournamentCount ? ` - ${window.sessionTournamentCount}` : ''}</h4>
         `;
 
         const sorted = Object.entries(window.sessionTotals)
