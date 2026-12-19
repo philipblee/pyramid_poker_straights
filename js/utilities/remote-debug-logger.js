@@ -5,7 +5,7 @@
 const REMOTE_DEBUG_FLUSH_INTERVAL_MS = 5000;
 const REMOTE_DEBUG_FLUSH_AT_ENTRY_COUNT = 25;
 const REMOTE_DEBUG_MAX_BUFFERED_ENTRIES = 200;     // drop-oldest beyond this
-const REMOTE_DEBUG_MAX_BATCHES_PER_ROUND = 40;     // per device; later batches for that round are dropped
+const REMOTE_DEBUG_MAX_BATCHES_PER_ROUND = 40;     // per device per tournament-round; later batches for that round are dropped
 const REMOTE_DEBUG_MAX_DETAILS_CHARS = 500;
 const REMOTE_DEBUG_MAX_BATCH_CHARS = 15000;        // must stay under the rules limit (16000)
 
@@ -95,7 +95,8 @@ function flushRemoteDebugLog(flushReason) {
         });
 
         entriesByRound.forEach((roundEntries, roundKey) => {
-            const batchesAlreadyWritten = remoteDebugState.batchCountByRound.get(roundKey) || 0;
+            const batchCountKey = `${window.game?.tournamentNumber ?? 0}-${roundKey}`;
+            const batchesAlreadyWritten = remoteDebugState.batchCountByRound.get(batchCountKey) || 0;
             if (batchesAlreadyWritten >= REMOTE_DEBUG_MAX_BATCHES_PER_ROUND) {
                 remoteDebugState.droppedEntryCount += roundEntries.length;
                 return;
@@ -109,7 +110,7 @@ function flushRemoteDebugLog(flushReason) {
             }
             if (entriesJson.length > REMOTE_DEBUG_MAX_BATCH_CHARS) return;
 
-            remoteDebugState.batchCountByRound.set(roundKey, batchesAlreadyWritten + 1);
+            remoteDebugState.batchCountByRound.set(batchCountKey, batchesAlreadyWritten + 1);
             const droppedBeforeBatch = remoteDebugState.droppedEntryCount;
             remoteDebugState.droppedEntryCount = 0;
 
